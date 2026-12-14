@@ -5978,14 +5978,15 @@
 
     <div id="com-estado-carga" style="font-size:12px; color:#38bdf8; min-height:16px;"></div>
 
-    <div class="bib-layout" style="grid-template-columns: 215px 1fr; min-height:320px; max-height:56vh;">
+    <div class="bib-layout" style="grid-template-columns: 225px 1fr; min-height:320px; max-height:56vh;">
       <div id="com-lista-carpetas" class="bib-carpetas"></div>
       <div id="com-lista-canciones" class="bib-canciones"></div>
     </div>
 
     <div class="modal-botones" style="justify-content:space-between; flex-wrap:wrap; margin-top:8px;">
-      <div style="display:flex; gap:6px; align-items:center;">
+      <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
         <button type="button" class="btn-primario" style="background:#0284c7;" onclick="cerrarModal('modal-comunidad'); abrirModalEnviarComunidad();">☁️ Enviar mi canción / tab</button>
+        <button type="button" class="btn-rapido oculto" id="btn-admin-nuevo-genero" style="background:#15803d; color:#fff; border-color:#16a34a; font-weight:600;" onclick="crearGeneroOficialAdmin()">📁+ Nuevo Género</button>
         <button type="button" class="btn-rapido" id="btn-logout-admin" style="display:none; color:#f87171;" onclick="cerrarSesionAdmin()">🚪 Salir Admin</button>
       </div>
       <button type="button" class="btn-rapido" onclick="cerrarModal('modal-comunidad')">Cerrar</button>
@@ -6008,18 +6009,7 @@
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
       <div class="modal-campo">
         <label>Género / Carpeta: *</label>
-        <select id="env-genero-select" onchange="toggleOtroGeneroComunidad()" style="background:var(--hover-menu); color:var(--texto-menu); border:1px solid var(--borde); padding:6px 8px; border-radius:4px; font-size:13px;">
-          <option value="Rock">🎸 Rock</option>
-          <option value="Pop">🎤 Pop</option>
-          <option value="Baladas">❤️ Baladas</option>
-          <option value="Salsa">💃 Salsa</option>
-          <option value="Merengue">🎺 Merengue</option>
-          <option value="Cumbia">🪘 Cumbia</option>
-          <option value="Nacional / Folklore">🎶 Nacional / Folklore</option>
-          <option value="Metal">🤘 Metal</option>
-          <option value="Acústico / Tab">🎼 Acústico / Tab</option>
-          <option value="OTRO">✏️ Otro género...</option>
-        </select>
+        <select id="env-genero-select" onchange="toggleOtroGeneroComunidad()" style="background:var(--hover-menu); color:var(--texto-menu); border:1px solid var(--borde); padding:6px 8px; border-radius:4px; font-size:13px;"></select>
       </div>
       <div class="modal-campo">
         <label>Tu apodo de músico:</label>
@@ -6111,6 +6101,7 @@
   let esAdmin = false;
   let vistaComunidadActual = 'aprobada';
   let cacheCancionesNube = [];
+  let generosOficialesNube = ['Rock', 'Pop', 'Baladas', 'Salsa', 'Merengue', 'Cumbia', 'Nacional / Folklore', 'Metal', 'Acústico / Tab'];
   let unsubPendientesAdmin = null;
   const ADMIN_UID = "oEiwxtuR1tMUpHCpUmLGjnoiSGI3";
 
@@ -6200,10 +6191,12 @@
           const badge = document.getElementById('badge-admin-activo');
           const tabPend = document.getElementById('tab-com-pendientes');
           const btnLogout = document.getElementById('btn-logout-admin');
+          const btnNuevoGen = document.getElementById('btn-admin-nuevo-genero');
 
           actualizarBadgeAdminTop(0);
           if (badge) badge.classList.toggle('oculto', !esAdmin);
           if (tabPend) tabPend.classList.toggle('oculto', !esAdmin);
+          if (btnNuevoGen) btnNuevoGen.classList.toggle('oculto', !esAdmin);
           if (btnLogout) btnLogout.style.display = esAdmin ? 'inline-block' : 'none';
 
           if (unsubPendientesAdmin) { unsubPendientesAdmin(); unsubPendientesAdmin = null; }
@@ -6256,6 +6249,73 @@
     } catch (e) {}
   }
 
+  window.cargarGenerosOficialesNube = async function() {
+    if (!db) return;
+    try {
+      const docSnap = await db.collection('configuracion').doc('generos').get();
+      if (docSnap.exists && Array.isArray(docSnap.data().lista) && docSnap.data().lista.length > 0) {
+        generosOficialesNube = docSnap.data().lista;
+      }
+    } catch (e) {}
+    window.poblarSelectorGenerosEnvio();
+  };
+
+  window.poblarSelectorGenerosEnvio = function() {
+    const sel = document.getElementById('env-genero-select');
+    if (!sel) return;
+    const valorPrevio = sel.value;
+    sel.innerHTML = '';
+    generosOficialesNube.forEach(g => {
+      const opt = document.createElement('option');
+      opt.value = g;
+      opt.textContent = '📁 ' + g;
+      sel.appendChild(opt);
+    });
+    const optOtro = document.createElement('option');
+    optOtro.value = 'OTRO';
+    optOtro.textContent = '✏️ Otro género...';
+    sel.appendChild(optOtro);
+    if (valorPrevio && Array.from(sel.options).some(o => o.value === valorPrevio)) {
+      sel.value = valorPrevio;
+    }
+    window.toggleOtroGeneroComunidad();
+  };
+
+  window.crearGeneroOficialAdmin = async function() {
+    if (!esAdmin || !db) return;
+    const nombre = prompt('Nombre del nuevo Género / Carpeta oficial en la nube:\n(Aparecerá disponible para todos los usuarios al publicar)');
+    if (!nombre || !nombre.trim()) return;
+    const limpio = nombre.trim();
+    if (generosOficialesNube.some(g => g.toLowerCase() === limpio.toLowerCase())) {
+      alert('Ese género ya existe en la lista oficial.');
+      return;
+    }
+    const nuevaLista = [...generosOficialesNube, limpio];
+    try {
+      await db.collection('configuracion').doc('generos').set({ lista: nuevaLista });
+      generosOficialesNube = nuevaLista;
+      window.poblarSelectorGenerosEnvio();
+      window.renderizarListaComunidad();
+    } catch (e) {
+      alert('❌ No se pudo guardar el género. Revisa que hayas publicado las nuevas Reglas en Firebase.');
+    }
+  };
+
+  window.eliminarGeneroOficialAdmin = async function(nombreGenero) {
+    if (!esAdmin || !db) return;
+    if (!confirm(`¿Quitar "${nombreGenero}" de la lista oficial de géneros?\n(Las canciones que ya estén ahí seguirán visibles si tienen aportes).`)) return;
+    const nuevaLista = generosOficialesNube.filter(g => g !== nombreGenero);
+    try {
+      await db.collection('configuracion').doc('generos').set({ lista: nuevaLista });
+      generosOficialesNube = nuevaLista;
+      if (generoComunidadActivo === nombreGenero) { generoComunidadActivo = 'Todos'; artistaComunidadActivo = ''; }
+      window.poblarSelectorGenerosEnvio();
+      window.renderizarListaComunidad();
+    } catch (e) {
+      alert('Error al eliminar género oficial.');
+    }
+  };
+
   window.toggleOtroGeneroComunidad = function() {
     const sel = document.getElementById('env-genero-select');
     const grp = document.getElementById('grupo-env-otro-genero');
@@ -6301,6 +6361,7 @@
       return;
     }
 
+    await window.cargarGenerosOficialesNube();
     document.getElementById('env-titulo-input').value = tit;
     document.getElementById('env-artista-input').value = art;
     document.getElementById('env-alerta-duplicado').classList.add('oculto');
@@ -6408,6 +6469,7 @@
     cont.innerHTML = '';
 
     try {
+      await window.cargarGenerosOficialesNube();
       const ref = esAdmin
         ? db.collection('canciones')
         : db.collection('canciones').where('estado', '==', 'aprobada');
@@ -6441,10 +6503,14 @@
     });
 
     const mapaGeneros = {};
+    generosOficialesNube.forEach(g => {
+      mapaGeneros[g.trim()] = { total: 0, artistas: {}, esOficialLista: true };
+    });
+
     baseEstadoOrigen.forEach(c => {
       const gen = (c.genero || 'General').trim();
       const art = (c.artista || 'Sin artista').trim();
-      if (!mapaGeneros[gen]) mapaGeneros[gen] = { total: 0, artistas: {} };
+      if (!mapaGeneros[gen]) mapaGeneros[gen] = { total: 0, artistas: {}, esOficialLista: false };
       mapaGeneros[gen].total++;
       mapaGeneros[gen].artistas[art] = (mapaGeneros[gen].artistas[art] || 0) + 1;
     });
@@ -6462,7 +6528,25 @@
       const btnGen = document.createElement('button');
       btnGen.type = 'button';
       btnGen.className = 'bib-carpeta-btn' + (esGenActivo && !artistaComunidadActivo ? ' activa' : '');
-      btnGen.innerHTML = `<span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">📁 ${gen}</span><span>${mapaGeneros[gen].total}</span>`;
+
+      const spanIzq = document.createElement('span');
+      spanIzq.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+      spanIzq.textContent = `📁 ${gen}`;
+
+      const spanDer = document.createElement('span');
+      spanDer.style.cssText = 'display:flex; align-items:center; gap:4px; font-size:11px;';
+      spanDer.textContent = mapaGeneros[gen].total;
+
+      if (esAdmin && mapaGeneros[gen].esOficialLista) {
+        const delGen = document.createElement('span');
+        delGen.textContent = '×';
+        delGen.title = 'Quitar género de la lista oficial';
+        delGen.style.cssText = 'padding:0 4px; border-radius:3px; font-weight:bold; color:#fca5a5;';
+        delGen.onclick = ev => { ev.stopPropagation(); window.eliminarGeneroOficialAdmin(gen); };
+        spanDer.appendChild(delGen);
+      }
+
+      btnGen.append(spanIzq, spanDer);
       btnGen.onclick = () => {
         generoComunidadActivo = gen;
         artistaComunidadActivo = '';
